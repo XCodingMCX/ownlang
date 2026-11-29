@@ -1,0 +1,79 @@
+start: init*
+
+init: data_stmt
+    | if_stmt
+    | for_stmt
+    | break_stmt
+    | continue_stmt
+    | expr
+
+data_stmt: "data" CNAME ("," CNAME)* "=" expr
+if_stmt: "if" "(" expr ")" ("{" init* "}" | init)
+for_stmt: "for" "(" expr ")" ("{" init* "}" | init)
+break_stmt: "break"
+continue_stmt: "continue"
+
+?expr: assignment
+assignment: CNAME ASSIGN_OP expr -> assign
+            | ternary
+
+?ternary: logical_or ("?" expr ":" ternary)? -> ternary_op
+?logical_or: logical_and (OR_OP logical_and)* -> or_op
+
+?logical_and: comparison (AND_OP comparison)* -> and_op
+?comparison: range_expr (COMP_OP range_expr)? -> comp
+?range_expr: additive (RANGE_OP additive)? -> range_op
+
+?additive: multiplicative (ADD_OP multiplicative)* -> add_sub
+?multiplicative: exponent (MUL_OP exponent)* -> mul_div
+?exponent: unary ( POWER_OP exponent )? -> power
+
+?unary: "!" unary -> not_op
+        | AND_OP unary -> unary_op
+        | postfix
+
+?postfix: primary
+        | postfix "." CNAME -> object_access
+        | postfix "(" [arguments] ")" -> function_call
+
+arguments: expr ("," expr)*
+
+?primary: CNAME                 -> var
+        | NUMBER                -> number
+        | string
+        | "true"                -> true_val
+        | "false"               -> false_val
+        | "null"                -> null_val
+        | "(" expr ("," expr)* ")"          -> group
+        | "[" expr ("," expr)* "]"          -> array
+        | obj
+
+NUMBER: /[0-9]+/
+COMMENT: /\/\/[^\n]*/
+MULTICOMMENT: /(?s:\/\*.*?\*\/)/
+
+obj: "{" pair ("," pair)* "}"
+pair: (CNAME | ESCAPED_STRING) ":" expr
+
+ASSIGN_OP: "+=" | "-=" | "*=" | "/=" | "%=" | "**="
+COMP_OP: "==" | "!=" | "<=" | ">=" | "<" | ">"
+ADD_OP: "+" | "-"
+MUL_OP: "*" | "/" | "%"
+POWER_OP: "**"
+RANGE_OP: ".."
+AND_OP: "&&"
+OR_OP: "||"
+
+string: "\"" parts* "\""
+parts: STRING_TEXT
+     | interpolared
+
+STRING_TEXT: /[^"{}\\\n]+/
+interpolared: "{" expr "}"
+
+%import common.CNAME
+%import common.ESCAPED_STRING
+%import common.WS
+%ignore WS
+%ignore COMMENT
+%ignore MULTICOMMENT
