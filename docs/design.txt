@@ -1,8 +1,0 @@
-- runtime :
-	- compression : archive(), extract()
-	- network :
-		- request() => send a request to server
-		- response() => give a response to client
-		- transfer() => transfer data to server
-		- download() => download data from server
-	- parser : load(), get()
