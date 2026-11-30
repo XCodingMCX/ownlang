@@ -31,9 +31,6 @@ class OS:
     def write(self, name, content):
         with open(name, "w") as f: f.write(content)
 
-    def append(self, name, content):
-        with open(name, "a") as f: f.write(content)
-
     def read(self, name):
         with open(name, "r") as f: return f.read()
 
@@ -74,6 +71,14 @@ class OS:
     def pwd(self): return os.getcwd()
     def home(self): return Path.home()
 
+def error(message): raise SystemError(message)
+def append(data, content):
+    if Path(data).is_file() and Path(data).exists():
+        with open(data, "a") as f: f.write(content)
+    elif isinstance(data, str):
+        pass
+    else: error(f"{data} isn't file or string")
+
 class IO:
     def print(self, *args, **kwargs):
         formatted_args = [convert(arg) for arg in args]
@@ -96,8 +101,6 @@ class IO:
             err = e.stderr.strip() if e.stderr else str(e)
             error(f"Command failed: {err}")
             return None
-
-def error(message): raise SystemError(message)
 
 class String:
     def uuid(self): return uuid.uuid4()
