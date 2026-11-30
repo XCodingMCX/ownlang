@@ -294,10 +294,9 @@ class Environment(Interpreter):
         finally: self.depth -= 1
         return None
 
-with open("grammer.lark", "r") as file:
-    config = file.read()
-
+with open("grammer.lark", "r") as file: config = file.read()
 parser = Lark(config, parser='lalr')
+
 interpreter = Environment()
 load_lib(interpreter.env)
 
@@ -306,8 +305,7 @@ class Version:
         self.number = number
         self.des = des
 
-    def version(self):
-        return f"{self.des} : v{self.number}"
+    def version(self): return f"{self.des} : v{self.number}"
 
 version = [
     Version("1.0", "Born"),
@@ -326,8 +324,8 @@ def main():
         if cmd.is_file() and not cmd.is_dir():
             if cmd.suffix == ".own":
                 with open(cmd, "r") as f:
-                    config = f.read()
-                tree = parser.parse(config)
+                    conf = f.read()
+                tree = parser.parse(conf)
     
                 try: interpreter.visit(tree)
                 except Error as e: print(f"\033[91mError\033[0m : {e}")
