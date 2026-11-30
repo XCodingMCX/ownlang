@@ -310,7 +310,7 @@ class Version:
         return f"{self.des} : v{self.number}"
 
 version = [
-    Version("1.0", "Born")
+    Version("1.0", "Born"),
     Version("1.1", "Tool and Documentation")
 ]
 
