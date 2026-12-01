@@ -270,3 +270,40 @@ class Network:
         server_output = data if data is not None else request.get("content")
         try: return json.loads(server_output)
         except: return server_output
+    
+    def download(self, resource, destination):
+        Path(destination).mkdir(parents=True, exist_ok=True)
+
+        if resource.endswith(".git") or "github.com" in resource:
+            try:
+                print("Cloning Git repository ....")
+                subprocess.run(["git", "clone", resource, destination], check=True)
+                print(f"Repository cloned successfully to: {destination}")
+                return destination
+            except subprocess.CalledProcessError as e:
+                error(f"Error cloning repository: {e}")
+                return None
+        elif resource.startswith("http://") or resource.startswith("https://"):
+            filename = resource.split("/")[-1] or "downloaded_file"
+            filepath = os.path.join(destination, filename)
+
+            try:
+                print("Downloading data from server ....")
+                urllib.request.urlretrieve(resource, filepath)
+                print(f"File downloaded successfully: {filepath}")
+                return filepath
+            except Exception as e:
+                print(f"Error downloading file: {e}")
+                return None
+        elif ":" in resource:
+            try:
+                print("Downloading file via SCP ....")
+                subprocess.run(["scp", resource, destination], check=True)
+                print(f"File downloaded successfully to: {destination}")
+                return destination
+            except subprocess.CalledProcessError as e:
+                error(f"Error downloading file via SCP: {e}")
+                return None
+        else:
+            error("Unsupported resource format. Please provide a valid URL, Git repository, or SCP path.")
+            return None
