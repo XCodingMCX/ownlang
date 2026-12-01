@@ -309,7 +309,8 @@ class Version:
 
 version = [
     Version("1.0", "Born"),
-    Version("1.1", "Tool and Documentation")
+    Version("1.1", "Tool and Documentation"),
+    Version("2.0", "Core Expansion")
 ]
 
 def main():

@@ -2,6 +2,9 @@ import os, shutil, builtins
 from pathlib import Path
 import uuid, subprocess
 import socket, getpass
+import json, urllib.request
+import tomllib, random
+import string
 
 class SystemError(Exception): pass
 
@@ -68,6 +71,11 @@ class OS:
             return False
         return True
 
+    def load(self, name):
+        if Path(name).exists():
+            with open(name, "r") as f: return f.read()
+        else: print(f"File {name} not found!")
+
     def pwd(self): return os.getcwd()
     def home(self): return Path.home()
 
@@ -76,7 +84,7 @@ def append(data, content):
     if Path(data).is_file() and Path(data).exists():
         with open(data, "a") as f: f.write(content)
     elif isinstance(data, str):
-        pass
+        data += content
     else: error(f"{data} isn't file or string")
 
 class IO:
@@ -103,7 +111,6 @@ class IO:
             return None
 
 class String:
-    def uuid(self): return uuid.uuid4()
     def search(self, string, keyword): return keyword in string
     def matching(self, string, keyword): return string.find(keyword)
 
@@ -114,6 +121,48 @@ class String:
     def upper(self, string): return string.upper()
     def split(self, string, delimeters): return string.split(delimeters)
     def join(self, array, delimeters): return delimeters.join(array)
+
+    def get(self, content, keyword):
+        if not self.search(content, keyword): return keyword
+
+        try:
+            json_parse = json.loads(content)
+            if isinstance(json_parse, dict) and keyword in json_parse:
+                return json_parse[keyword]
+            elif isinstance(json_parse, list): return json_parse
+        except json.JSONDecodeError:
+            pass
+
+        try:
+            toml_parse = tomllib.loads(content)
+            if keyword in toml_parse: return toml_parse[keyword]
+
+            for section, values in toml_parse.items():
+                if keyword == section: return values
+                if isinstance(values, dict) and keyword in values: return values[keyword]
+        except Exception:
+            pass
+
+        return keyword
+
+class Random:
+    def uuid(self): return uuid.uuid4()
+    def randint(self, length): return ''.join(random.choices(string.digits, k=int(length)))
+    
+    def random(self, length):
+        char = string.ascii_letters + string.digits + string.punctuation
+        return ''.join(random.choices(char, k=int(length)))
+
+    def choice(self, data, range_obj):
+        if isinstance(range_obj, range): k = random.choice(list(data))
+        else: k = int(range_obj)
+
+        k = max(1, min(k, len(data)))
+        select = random.sample(list(data), k)
+
+        if isinstance(data, str):
+            return "".join(select) if len(select) > 1 else select[0]
+        return select
 
 class Network:
     def getuser(self): return getpass.getuser()
@@ -169,3 +218,55 @@ class Network:
         data = connection.recv(4096)
         if not data: return None
         return data.decode("utf-8")
+
+    def request(self, server, data=None):
+        print(f"Sending request to server {server} ....")
+        if server.startswith("http://") or server.startswith("https://"):
+            try:
+                encode = json.dumps(data).encode("utf-8") if data else None
+                req = urllib.request.Request(server, data=encode, method="POST" if data else "GET")
+
+                with urllib.request.urlopen(req, timeout=5) as res:
+                    return {
+                        "status": "success",
+                        "content": res.read().decode("utf-8")
+                    }
+                
+            except Exception as e:
+                return {
+                    "status": "error", 
+                    "content": str(e)
+                }
+        else:
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(5)
+
+                sock.connect((server, 80))
+                if data: sock.sendall(data.encode("utf-8"))
+
+                raw = sock.recv(4096)
+                sock.close()
+
+                return {
+                    "status": "success",
+                    "socket": sock,
+                    "content": raw.decode("utf-8") if raw else ""
+                }
+            except Exception as e:
+                return {
+                    "status": "error",
+                    "content": str(e)
+                }
+
+    def response(self, request, data=None):
+        print(f"Processing response for request {request} ....")
+        if not request or request.get("status") == "error":
+            if request and "socket" in request:
+                print("Server disconnected")
+                self.disconnect(request["socket"])
+            return "error"
+        
+        server_output = data if data is not None else request.get("content")
+        try: return json.loads(server_output)
+        except: return server_output
