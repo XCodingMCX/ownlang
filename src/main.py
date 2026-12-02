@@ -92,13 +92,13 @@ class Environment(Interpreter):
 
     def or_op(self, tree: Tree):
         left = self.visit(tree.children[0])
-        
+
         for i in range(1, len(tree.children), 2):
             right = self.visit(tree.children[i + 1])
             if not isinstance(left, bool) and not isinstance(right, bool):
                 raise Error("Logical Operators require boolean values!")
             left = left or right
-        
+
         return left
 
     def and_op(self, tree: Tree):
@@ -168,7 +168,7 @@ class Environment(Interpreter):
         left = self.visit(tree.children[0])
         right = self.visit(tree.children[2])
         return left ** right
-    
+
     def not_op(self, tree: Tree):
         if not isinstance(self.visit(tree.children[0]), bool):
             raise Error("Logical operators require boolean values!")
@@ -217,7 +217,7 @@ class Environment(Interpreter):
         if isinstance(key, Token):
             key = str(key)
             if key.startswith('"'): key = key[1:-1]
-        
+
         return key, value
 
     def obj(self, tree: Tree):
@@ -265,11 +265,11 @@ class Environment(Interpreter):
             return result
 
         return None
-    
+
     def break_stmt(self, tree: Tree):
         if self.depth == 0: raise Error("'break' must be inside a for loop")
         raise BreakSignal()
-    
+
     def continue_stmt(self, tree: Tree):
         if self.depth == 0: raise Error("'continue' must be inside a for loop")
         raise ContinueSignal()
@@ -294,7 +294,10 @@ class Environment(Interpreter):
         finally: self.depth -= 1
         return None
 
-with open("grammer.lark", "r") as file: config = file.read()
+script_dir = Path(__file__).resolve().parent
+grammer = script_dir / "grammer.lark"
+
+with open(grammer, "r") as file: config = file.read()
 parser = Lark(config, parser='lalr')
 
 interpreter = Environment()
@@ -310,7 +313,8 @@ class Version:
 version = [
     Version("1.0", "Born"),
     Version("1.1", "Tool and Documentation"),
-    Version("2.0", "Core Expansion")
+    Version("2.0", "Core Expansion"),
+    Version("2.1", "Archive and Transfer")
 ]
 
 def main():
@@ -324,10 +328,9 @@ def main():
     if cmd.exists():
         if cmd.is_file() and not cmd.is_dir():
             if cmd.suffix == ".own":
-                with open(cmd, "r") as f:
-                    conf = f.read()
+                with open(cmd, "r") as f: conf = f.read()
                 tree = parser.parse(conf)
-    
+
                 try: interpreter.visit(tree)
                 except Error as e: print(f"\033[91mError\033[0m : {e}")
             else:

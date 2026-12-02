@@ -4,7 +4,8 @@ import uuid, subprocess
 import socket, getpass
 import json, urllib.request
 import tomllib, random
-import string
+import string, zipfile
+import tarfile
 
 class SystemError(Exception): pass
 
@@ -306,4 +307,115 @@ class Network:
                 return None
         else:
             error("Unsupported resource format. Please provide a valid URL, Git repository, or SCP path.")
+            return None
+    
+    def upload(self, request_data, data):
+        if not request_data or request_data.get("status") == "error":
+            err_msg = request_data.get("content", "Unknown error") if request_data else "No request data"
+            error(f"Upload cancelled due to request error: {err_msg}")
+            return None
+
+        print("Uploading data to server ....")
+
+        target_file = None
+        is_temp_zip = False
+        payload_bytes = None
+
+        if isinstance(data, str) and (os.path.isfile(data) or os.path.isdir(data)):
+            path = Path(data)
+            size = 0
+
+            if path.is_file(): size = path.stat().st_size
+            elif path.is_dir():
+                for p in path.rglob('*'):
+                    if p.is_file(): 
+                        size += p.stat().st_size
+
+            LIMIT = 4 * (1024 ** 3)
+            target_file = data
+
+            if size > LIMIT:
+                zip_name = f"{path.name}.zip"
+                print(f"Data size ({size / (1024**3):.2f} GB) exceeds 4GB! Compressing to ZIP...")
+
+                with zipfile.ZipFile(zip_name, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                    if path.is_file(): zipf.write(path, arcname=path.name)
+                    elif path.is_dir():
+                        for p in path.rglob('*'):
+                            if p.is_file():
+                                zipf.write(p, arcname=p.relative_to(path.parent))
+
+                target_file = zip_name
+                is_temp_zip = True
+                print("ZIP compression completed.")
+        else:
+            if isinstance(data, (dict, list)): payload_bytes = json.dumps(data).encode("utf-8")
+            else: payload_bytes = str(data).encode("utf-8")
+
+        try:
+            if "socket" in request_data and request_data["socket"]:
+                sock = request_data["socket"]
+                try:
+                    if target_file:
+                        file_size = os.path.getsize(target_file)
+                        print(f"Sending file '{target_file}' ({file_size} bytes) via socket...")
+                        with open(target_file, "rb") as f:
+                            while True:
+                                chunk = f.read(4096)
+                                if not chunk: break
+                                sock.sendall(chunk)
+                    else:
+                        print("Sending raw text data via socket...")
+                        sock.sendall(payload_bytes)
+                    print("Socket upload successful!")
+                finally: sock.close()
+
+            elif "url" in request_data and request_data["url"]:
+                url = request_data["url"]
+                print(f"Sending data via HTTP POST to URL: {url}...")
+
+                if target_file:
+                    with open(target_file, "rb") as f: file_bytes = f.read()
+                    req = urllib.request.Request(url, data=file_bytes, method="POST")
+                else: req = urllib.request.Request(url, data=payload_bytes, method="POST")
+
+                with urllib.request.urlopen(req, timeout=10) as res:
+                    response_content = res.read().decode("utf-8")
+                    print("URL upload successful!")
+                    return response_content
+            else:
+                error("Invalid upload destination (neither socket nor url found in request_data).")
+        finally:
+            if is_temp_zip and target_file and os.path.exists(target_file):
+                try: os.remove(target_file)
+                except: pass
+
+        return True
+
+class Archive:
+    def extract(self, archive_path, destination):
+        Path(archive_path).mkdir(parents=True, exist_ok=True)
+
+        if archive_path.endswith(".zip"):
+            try:
+                print("Extracting ZIP archive ....")
+                with zipfile.ZipFile(archive_path, 'r') as zip_ref:
+                    zip_ref.extractall(destination)
+                print(f"Archive extracted successfully to: {destination}")
+                return destination
+            except Exception as e:
+                error(f"Error extracting ZIP archive: {e}")
+                return None
+        elif archive_path.endswith((".tar.gz", ".tgz", ".tar")):
+            try:
+                print("Extracting TAR.GZ archive ....")
+                with tarfile.open(archive_path, 'r:gz') as tar_ref:
+                    tar_ref.extractall(destination)
+                print(f"Archive extracted successfully to: {destination}")
+                return destination
+            except Exception as e:
+                error(f"Error extracting TAR.GZ archive: {e}")
+                return None
+        else:
+            error("Unsupported archive format. Please provide a .zip or .tar.gz file.")
             return None
