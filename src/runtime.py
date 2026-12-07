@@ -5,10 +5,15 @@ import socket, getpass
 import json, urllib.request
 import tomllib, random
 import string, zipfile
-import tarfile
+import tarfile, sys
+import importlib.util, re
 
 class SystemError(Exception): pass
+def ignore(func):
+    func._ignore_ = True
+    return func
 
+@ignore
 def convert(value):
     if value is True: return "true"
     elif value is False: return "false"
@@ -87,6 +92,35 @@ def append(data, content):
     elif isinstance(data, str):
         data += content
     else: error(f"{data} isn't file or string")
+def exit(status=0): sys.exit(status)
+
+def import_module(file_path):
+    cleaned_path = re.sub(r'[\"\'`\s]', '', str(file_path))
+    if not cleaned_path.endswith(".py"): cleaned_path += ".py"
+        
+    target = Path(cleaned_path)
+    if not target.exists():
+        current_dir_target = Path(__file__).resolve().parent / cleaned_path
+        if current_dir_target.exists(): target = current_dir_target
+        else: raise SystemError(f"Module not found: {cleaned_path}")
+        
+    try:
+        module_name = target.stem
+        spec = importlib.util.spec_from_file_location(module_name, target.resolve())
+        if spec is None or spec.loader is None:
+            raise SystemError(f"Invalid module file: {cleaned_path}")
+            
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+        
+        return {
+            key: value
+            for key, value in vars(module).items()
+            if not key.startswith("_") and callable(value)
+        }
+    except Exception as e:
+        raise SystemError(f"Failed to import module '{cleaned_path}': {e}")
 
 class IO:
     def print(self, *args, **kwargs):
@@ -419,3 +453,6 @@ class Archive:
         else:
             error("Unsupported archive format. Please provide a .zip or .tar.gz file.")
             return None
+
+    def archive(self, data, levels, output):
+        pass

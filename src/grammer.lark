@@ -1,79 +1,166 @@
-start: init*
+start: unit*
 
-init: data_stmt
+unit: args
+    | const_args
+    | echo_stmt
     | if_stmt
     | for_stmt
+    | func_stmt
+    | return_stmt
     | break_stmt
     | continue_stmt
-    | expr
+    | typedef_stmt
+    | struct_stmt
+    | import_stmt
+    | expr_stmt
 
-data_stmt: "data" CNAME ("," CNAME)* "=" expr
-if_stmt: "if" "(" expr ")" ("{" init* "}" | init)
-for_stmt: "for" "(" expr ")" ("{" init* "}" | init)
-break_stmt: "break"
-continue_stmt: "continue"
 
-?expr: assignment
-assignment: CNAME ASSIGN_OP expr -> assign
-            | ternary
+args: _LET CNAME "=" (expr | range_expr) -> register
+    | _LET CNAME                           -> empty_value
+    | _LET CNAME "=" array                 -> let_array
+    | _LET CNAME "=" dict                  -> let_dict
+    | CNAME "=" value                       -> update
+    | CNAME "+=" value                      -> add_equal
+    | CNAME "-=" value                      -> min_equal
+    | CNAME "*=" value                      -> mul_equal
+    | CNAME "/=" value                      -> div_equal
+    | CNAME "^=" value                      -> domain_equal
+    | obj_acc                               -> obj_assignment
+    | CNAME CNAME "=" (expr | range_expr | array | dict) -> typed_register
+    | CNAME CNAME                           -> typed_default_register
 
-?ternary: logical_or ("?" expr ":" ternary)? -> ternary_op
-?logical_or: logical_and (OR_OP logical_and)* -> or_op
+?value: expr
+      | array
+      | dict
 
-?logical_and: comparison (AND_OP comparison)* -> and_op
-?comparison: range_expr (COMP_OP range_expr)? -> comp
-?range_expr: additive (RANGE_OP additive)? -> range_op
+array: "[" [array_element ("," array_element)*] "]"
+?array_element: value | range_expr
 
-?additive: multiplicative (ADD_OP multiplicative)* -> add_sub
-?multiplicative: exponent (MUL_OP exponent)* -> mul_div
-?exponent: unary ( POWER_OP exponent )? -> power
+dict: "{" [pair ("," pair)*] "}"
+pair: CNAME ":" value
 
-?unary: "!" unary -> not_op
-        | AND_OP unary -> unary_op
-        | postfix
+obj_acc: CNAME "." CNAME "=" expr -> obj_assignment
+concat: (ESCAPED_STRING | CNAME) ("+" (ESCAPED_STRING | CNAME))+ -> concat_stmt
 
-?postfix: primary
-        | postfix "." CNAME -> object_access
-        | postfix "(" [arguments] ")" -> function_call
+AT: "@"
+NULL: "null"
 
-arguments: expr ("," expr)*
+?expr: ternary
 
-?primary: CNAME                 -> var
-        | NUMBER                -> number
-        | string
-        | "true"                -> true_val
-        | "false"               -> false_val
-        | "null"                -> null_val
-        | "(" expr ("," expr)* ")"          -> group
-        | "[" expr ("," expr)* "]"          -> array
-        | obj
+?ternary: logic_or
+        | logic_or "?" expr ":" ternary -> ternary_logic
 
-NUMBER: /[0-9]+/
-COMMENT: /\/\/[^\n]*/
-MULTICOMMENT: /(?s:\/\*.*?\*\/)/
+?logic_or: logic_and
+         | logic_or "||" logic_and -> or_logic
 
-obj: "{" pair ("," pair)* "}"
-pair: (CNAME | ESCAPED_STRING) ":" expr
+?logic_and: comparison
+          | logic_and "&&" comparison -> and_logic
 
-ASSIGN_OP: "+=" | "-=" | "*=" | "/=" | "%=" | "**="
-COMP_OP: "==" | "!=" | "<=" | ">=" | "<" | ">"
-ADD_OP: "+" | "-"
-MUL_OP: "*" | "/" | "%"
-POWER_OP: "**"
-RANGE_OP: ".."
-AND_OP: "&&"
-OR_OP: "||"
+?comparison: sum
+           | comparison "==" sum -> d_equal
+           | comparison "!=" sum -> n_equal
+           | comparison "<" sum  -> less_than
+           | comparison ">" sum  -> greater_than
+           | comparison "<=" sum -> lt_equal
+           | comparison ">=" sum -> gt_equal
 
-string: "\"" parts* "\""
-parts: STRING_TEXT
-     | interpolared
+?sum: product
+    | sum "+" product -> add
+    | sum "-" product -> sub
 
-STRING_TEXT: /[^"{}\\\n]+/
-interpolared: "{" expr "}"
+?product: power
+        | product "*" power -> mul
+        | product "/" power -> div
+        | product "%" power -> mod
 
+?power: unary
+      | unary "^" power -> domain
+
+?unary: "!" unary -> not_logic
+      | "++" CNAME -> inc
+      | "--" CNAME -> dec
+      | atom
+
+?atom: NUMBER -> number
+     | CNAME "(" [expr ("," expr)*] ")" -> func_call
+     | CNAME "++" -> inc
+     | CNAME "--" -> dec
+     | CNAME -> var
+     | CNAME "[" expr "]" -> arr_index
+     | CNAME "." CNAME -> obj_access
+     | STRING -> string
+     | BOOLEAN -> boolean
+     | "(" expr ")"
+     | AT -> arg_base
+     | AT NUMBER -> arg_base_index
+     | NULL -> null_expr
+
+echo_stmt: _ECHO echo_item ("," echo_item)*
+?echo_item: expr | range_expr
+
+if_stmt: _IF "(" expr ")" body (_ELSE body)? -> if_stmt
+for_stmt: _FOR "(" (expr | range_expr) ")" body
+
+func_stmt: _FUNC CNAME "(" param ")" body -> reg_func
+return_stmt: _RETURN (expr | range_expr)
+
+break_stmt: _BREAK
+continue_stmt: _CONTINUE
+
+typedef_stmt: _TYPEDEF CNAME (":" (expr | range_expr | array | dict))? -> typedef_stmt
+expr_stmt: expr
+
+const_args: _CONST CNAME "=" (expr | range_expr | array | dict)            -> const_stmt
+          | _CONST CNAME CNAME ("=" (expr | range_expr | array | dict))    -> const_alias_stmt
+
+?body: block | unit
+struct_stmt: _STRUCT CNAME "{" val* "}" -> struct_stmt
+
+?val: args
+    | const_args
+    | func_stmt
+    | typedef_stmt
+    | struct_stmt
+
+import_stmt: _IMPORT CNAME ("." CNAME)* -> import_stmt
+
+block: "{" unit* "}"
+param: [param_item ("," param_item)* ("," "...")?] -> param_def
+     | "..." -> rest_only
+
+param_item: CNAME ("=" expr)? -> param_with_default
+range_expr: atom DOTDOT atom
+
+BOOLEAN.2: "true" | "false"
+STRING: /"[^"]*"/
+DOTDOT: ".."
+
+%import common.NUMBER
 %import common.CNAME
 %import common.ESCAPED_STRING
 %import common.WS
-%ignore WS
+
+COMMENT: /\/\/[^\n]*/
+MULTI_COMMENT: /\/\*[\s\S]*?\*\//
+
 %ignore COMMENT
-%ignore MULTICOMMENT
+%ignore MULTI_COMMENT
+%ignore WS
+
+_LET.2: "let"
+_ECHO.2: "echo"
+
+_IF.2: "if"
+_ELSE.2: "else"
+_FOR.2: "for"
+
+_FUNC.2: "func"
+_RETURN.2: "return"
+_BREAK.2: "break"
+
+_CONTINUE.2: "continue"
+_TYPEDEF.2: "typedef"
+_STRUCT.2: "struct"
+
+_IMPORT.2: "import"
+_CONST.2: "const"

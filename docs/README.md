@@ -1,31 +1,329 @@
-# Own lang
-`small-languages` from someone who need to replace `bash` as scripting language.
-made by `XCodingmcX` used `Python3.12` + `Lark` with some simple feature for automation task
+# Own 1.0.0 : Early Software
+made by `Codingmc8` using `Python3` + `Lark`
 
-## Syntaxs
-- `data` --- for data storage support for `int` `string` `boolean` `function` `range` `object`
-- `if` --- condition. support `boolean` `function` `object`
-- `for` --- loop system with `while-style` but with `do-system`. support `boolean` `range` `function` `object`
-- `break/continue` --- break or go to the next loop
-- `true/false` --- boolean value
-- `null` --- null value
+## Setup
 
-## Standard Runtime Library
-| Std                   | I/O               | String                      | Network                        | OS Management                | Random|
-| --------------------- | ----------------- | --------------------------- | ------------------------------ | ---------------------------- |------------
-| append(data, content) | print(args*)      | get(content, keyword)       | getuser()                      | mkdir(file*)                 | uuid()|
-| error(message)        | input(args)       | search(string, keyword)     | getip()                        | rmdir(file*)                 | random(length)|
-|                       | system(command*)  | matching(string, keyword)   | start(port)                    | touch(file*)                 | randint(length)|
-|                       |                   | len(string)                 | close(server)                  | rmfile(file*)                | choice(array_or_string_data, range)|
-|                       |                   | strip(string)               | connect(host, port)            | write(name, content)         |
-|                       |                   | lower(string)               | disconnect(connection)         | read(file)                   |
-|                       |                   | upper(string)               | timeout(connection, seconds)   | move(old_path, new_path)     |
-|                       |                   | split(string, delimeters)   | listen(server)                 | rename(old_name, new_name)   |
-|                       |                   | join(string, delimeters)    | wait(connection)               | copy(old_path, new_path)     |
-|                       |                   |                             | request(server, data)          | exists(path)                 |
-|                       |                   |                             | response(request_data, data)   | pwd()                        |
-|                       |                   |                             |                                | home()                       |
-|                       |                   |                             |                                | chdir(location)              |
-|                       |                   |                             |                                | listdir(location)            |
-|                       |                   |                             |                                | load(file_name)              |
-|                       |                   |                             |                                |                              |
+### Requirement
+* `lark`
+* `Python3.8+`
+
+### installing dependencies
+```bash
+pip install lark
+```
+or
+```bash
+pip install -r requirements.txt
+```
+
+### How to use ?
+1. **Single file**
+```bash
+own myfile.own
+```
+
+2. **Multi files**
+```bash
+own -mf myfile.own main.own
+```
+
+3. **CLI access** : say hi to `@1`
+```bash
+own myfile.own alex
+```
+
+## Update 1.0.0
+``` txt
+- added 13 keyword
+- added argument input using @
+- added math operators and math expression
+- added support for int, string, boolean and null data type
+- added array and object support
+- simple command line information
+```
+
+## Update 1.0.1
+```txt
+- added import system (FFI method)
+- now only support stdos for manage file or folder
+- simple package system
+```
+
+## Update 1.0.2
+```txt
+- added typedef syntax
+- added ternary operators
+- update for, func, if system
+- removed import system
+```
+
+## Update 1.0.3
+```txt
+- added const syntax
+```
+
+## Update 1.0.4
+```txt
+- added struct syntax
+```
+
+## Update 1.0.5
+```txt
+- added import syntax
+- added ++ and --
+```
+
+## Update 1.0.6
+```txt
+- added sysinfo library
+- added uuid library
+- added basic os management library
+```
+
+## Update 2.0.0
+```txt
+- added 48 runtime library
+```
+
+## Example
+### echo
+```
+echo "Hello, World"
+echo "Hello:", @1
+
+let x = "Hello"
+echo x, "World"
+```
+
+### let
+```
+let empty
+let number = 10
+let string = "Hello, World"
+
+let boolean = true
+let array = [number, string, boolean]
+let object = {all: array}
+let range = [1..5]
+
+// with ++
+let eleven = number++
+
+// with --
+let ten = eleven--
+```
+
+### const
+**basic const**
+```
+// with value
+const say = "Hello, World"
+```
+
+**with default value**
+```
+typedef RangeMe : 10 ^ 2
+const RangeMe me
+```
+
+**with change value**
+```
+typedef RangeMe : 10 ^ 2
+const RangeMe me = 10 ^ 3
+```
+
+**error const**
+```
+// its error! null value
+const my
+
+// its error! update value is not allowed
+const me = 20
+me = 10
+```
+
+### for & if & else & break & continue
+**print out number 0-3**
+```
+let i = 0
+for (i < 3){
+    echo i
+    i += 1
+}
+```
+
+**loop 0-n**
+```
+let running = true
+let i = 0
+
+for (running) {
+    echo i
+    i += 1
+}
+```
+
+**repeat until number 10**
+```
+let running = true
+let i = 0
+
+for (running) {
+    echo i
+    i += 1
+
+    if (i == 10) {
+        break
+    } else {
+        continue
+    }
+}
+```
+
+**one line for if else**
+```
+let running = true
+let i = 0
+
+for(running) {
+    let max = (i == 10) ? 10 : i
+    echo max
+
+    i += 1
+    if(i >= 10) running = false
+}
+```
+
+### func & return
+**no param**
+```
+func hi() {
+    echo "Hi"
+}
+```
+
+**with parameter**
+```
+func hi_param(name) {
+    echo "Hi", name
+}
+```
+
+**with argument input**
+```
+func hi_input() {
+    echo "Hi", @1
+}
+```
+
+**with return and parameter**
+```
+func hi_ret_param(name) {
+    return "Hi", name
+}
+```
+
+**with default parameter**
+```
+func hi_default(name="Alex") {
+    return name
+}
+```
+
+**with expression param**
+```
+func hi_expr(value = 1 ? 1 : 0) {
+    return value
+}
+```
+
+**with one line code, for example... i write hi_default()**
+```
+func hi_default(name="Alex") return name
+```
+
+### typedef
+```
+typedef Number : 1
+typedef String : "Hello, World"
+typedef Boolean : true
+
+typedef Home : getHome()
+typedef Range : 1..5
+```
+
+**for interpolared string**
+```
+// information about home workspace
+typedef Home : getHome()
+
+Home home
+typedef I_String : "Welcome {home}"
+```
+
+### struct
+**struct declaration and struct access**
+```
+// declaration
+struct Point {
+    let point = 0
+
+    func getScore(score) {
+        let p = score ? score += 1 : score -= 1
+        echo p
+    }
+}
+
+// access
+Point p
+
+p.point = 10
+p.getScore(p.point)
+```
+
+### Comment & Multi-Comment
+```
+// this is comment
+
+/* this is multi-comment */
+```
+
+### Expression symbols
+* **Arithmetic**: `+`, `-`, `*`, `/`, `^` (exponentiation)
+* **Assignment**: `=`, `+=`, `-=`, `*=`, `/=`, `^=`
+* **Comparison**: `==`, `!=`, `<`, `>`, `<=`, `>=`
+* **Logical**: `&&` (AND), `||` (OR), `!` (NOT)
+* **Ternary**: `?`, `:`
+
+## Standard Library
+| Std                   | I/O               | String                      | Network                         | OS Management                | Random                              | Archive                            |
+| --------------------- | ----------------- | --------------------------- | ------------------------------- | ---------------------------- | ----------------------------------- | ---------------------------------- |
+| append(data, content) | print(args*)      | get(content, keyword)       | getuser ()                      | mkdir(file*)                 | uuid()                              | extract(archive_path, destination) |
+| error(message)        | input(args)       | search(string, keyword)     | getip()                         | rmdir(file*)                 | random(length)                      |                                    |
+| import(pypath)                      | system(command*)  | matching(string, keyword)   | start(port)                     | touch(file*)                 | randint(length)                     |                                    |
+| exit(status)                      |                   | len(string)                 | close(server)                   | rmfile(file*)                | choice(array_or_string_data, range) |                                    |
+|                       |                   | strip(string)               | connect(host, port)             | write(name, content)         |                                     |                                    |
+|                       |                   | lower(string)               | disconnect(connection)          | read(file)                   |                                     |                                    |
+|                       |                   | upper(string)               | timeout(connection, seconds)    | move(old_path, new_path)     |                                     |                                    |
+|                       |                   | split(string, delimeters)   | listen(server)                  | rename(old_name, new_name)   |                                     |                                    |
+|                       |                   | join(string, delimeters)    | wait(connection)                | copy(old_path, new_path)     |                                     |                                    |
+|                       |                   |                             | request(server, data)           | exists(path)                 |                                     |                                    |
+|                       |                   |                             | response(request_data, data)    | pwd()                        |                                     |                                    |
+|                       |                   |                             | upload(request_data, data)      | home()                       |                                     |                                    |
+|                       |                   |                             | download(resource, destination) | chdir(location)              |                                     |                                    |
+|                       |                   |                             |                                 | listdir(location)            |                                     |                                    |
+|                       |                   |                             |                                 | load(file_name)              |                                     |                                    |
+|                       |                   |                             |                                 |                              |                                     |                                    |
+
+## Support
+- `int`, `string`, `boolean`, `null` data type
+- support custom datatype
+- `.own` extension
+- argument input using `@` symbols
+- `array` and `object` access
+
+## Notes
+* this language use `0-based-indexing`
+* not support `float` data type
+* support one line code for `if` `else` `func` and `for`
+* `struct` only support `struct`, `func`, `typedef`, `let` and `const`
