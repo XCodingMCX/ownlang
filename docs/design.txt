@@ -1,0 +1,16 @@
+- runtime :
+	- compression : archive()
+
+archive(data, levels, output)
+- {data} berupa folder atau file yang ingin di zip
+- {levels} berupa string list yang berisi 3 level yaitu root, current dan node
+- {output} berupa path tujuan atau nama file output
+
+{levels} :
+- "root" berarti nge zip dari root, misal root nya `/home/codingmc/desktop/myproject`, maka langsung dari /home itu yang di zip
+- "current" berarti nge zip dari current path aja, misal current path yang tertera pada {data} adalah `desktop/myproject`, maka yang di zip adalah `myproject`
+- "node" berarti nge zip isi dalam dari sebuah folder, misal current path nya `desktop/myproject`, maka dia bakal nge zip seluruh isi `myproject`
+
+Support :
+- zip
+- tar
