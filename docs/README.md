@@ -27,7 +27,7 @@ own myfile.own
 own -mf myfile.own main.own
 ```
 
-3. **CLI access** : say hi to `@1`
+3. **CLI access** : say hi to `@2`
 ```bash
 own myfile.own alex
 ```
