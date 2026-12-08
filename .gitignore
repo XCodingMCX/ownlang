@@ -1,2 +1,3 @@
 venv
-.vscode_
+.vscode
+__pycache__
