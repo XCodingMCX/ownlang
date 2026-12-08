@@ -33,4 +33,16 @@ Own 1.0.6 : Standard Library
     - added basic os management library
 
 Own 2.0.0 : Runtime Expanded
+- remove sysinfo library
+- expand os management / filesystem library
+- expand uuid library
 - added 48 runtime library
+
+Own 2.0.1 : String Expanded
+- added regex()
+- added escaped character
+- remove print() and input()
+- change 'func' keyword to 'function'
+- change how ArrayObject work
+- fix some bugs
+- polish README.md

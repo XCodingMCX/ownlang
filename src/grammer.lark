@@ -41,9 +41,7 @@ pair: CNAME ":" value
 
 obj_acc: CNAME "." CNAME "=" expr -> obj_assignment
 concat: (ESCAPED_STRING | CNAME) ("+" (ESCAPED_STRING | CNAME))+ -> concat_stmt
-
 AT: "@"
-NULL: "null"
 
 ?expr: ternary
 
@@ -131,7 +129,9 @@ param: [param_item ("," param_item)* ("," "...")?] -> param_def
 param_item: CNAME ("=" expr)? -> param_with_default
 range_expr: atom DOTDOT atom
 
+NULL.2: "null"
 BOOLEAN.2: "true" | "false"
+
 STRING: /"[^"]*"/
 DOTDOT: ".."
 
@@ -154,7 +154,7 @@ _IF.2: "if"
 _ELSE.2: "else"
 _FOR.2: "for"
 
-_FUNC.2: "func"
+_FUNC.2: "function"
 _RETURN.2: "return"
 _BREAK.2: "break"
 

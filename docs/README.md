@@ -1,4 +1,4 @@
-# Own 1.0.0 : Early Software
+# Own Language
 made by `Codingmc8` using `Python3` + `Lark`
 
 ## Setup
@@ -82,7 +82,21 @@ own myfile.own alex
 
 ## Update 2.0.0
 ```txt
+- remove sysinfo library
+- expand os management / filesystem library
+- expand uuid library
 - added 48 runtime library
+```
+
+## Update 2.0.1
+```txt
+- added regex()
+- added escaped character
+- remove print() and input()
+- change 'func' keyword to 'function'
+- change how ArrayObject work
+- fix some bugs
+- polish README.md
 ```
 
 ## Example
@@ -194,52 +208,52 @@ for(running) {
 }
 ```
 
-### func & return
+### function & return
 **no param**
 ```
-func hi() {
+function hi() {
     echo "Hi"
 }
 ```
 
 **with parameter**
 ```
-func hi_param(name) {
+function hi_param(name) {
     echo "Hi", name
 }
 ```
 
 **with argument input**
 ```
-func hi_input() {
+function hi_input() {
     echo "Hi", @1
 }
 ```
 
 **with return and parameter**
 ```
-func hi_ret_param(name) {
+function hi_ret_param(name) {
     return "Hi", name
 }
 ```
 
 **with default parameter**
 ```
-func hi_default(name="Alex") {
+function hi_default(name="Alex") {
     return name
 }
 ```
 
 **with expression param**
 ```
-func hi_expr(value = 1 ? 1 : 0) {
+function hi_expr(value = 1 ? 1 : 0) {
     return value
 }
 ```
 
 **with one line code, for example... i write hi_default()**
 ```
-func hi_default(name="Alex") return name
+function hi_default(name="Alex") return name
 ```
 
 ### typedef
@@ -248,17 +262,17 @@ typedef Number : 1
 typedef String : "Hello, World"
 typedef Boolean : true
 
-typedef Home : getHome()
+typedef Home : home()
 typedef Range : 1..5
 ```
 
 **for interpolared string**
 ```
 // information about home workspace
-typedef Home : getHome()
+typedef Home : home()
 
-Home home
-typedef I_String : "Welcome {home}"
+Home homie
+typedef I_String : "Welcome ${homie}"
 ```
 
 ### struct
@@ -268,7 +282,7 @@ typedef I_String : "Welcome {home}"
 struct Point {
     let point = 0
 
-    func getScore(score) {
+    function getScore(score) {
         let p = score ? score += 1 : score -= 1
         echo p
     }
@@ -294,29 +308,30 @@ p.getScore(p.point)
 * **Comparison**: `==`, `!=`, `<`, `>`, `<=`, `>=`
 * **Logical**: `&&` (AND), `||` (OR), `!` (NOT)
 * **Ternary**: `?`, `:`
+* **Escaped Char**: `\n` `\t` `\r` `\\` `\"` `\'`
 
 ## Standard Library
-| Std                   | I/O               | String                      | Network                         | OS Management                | Random                              | Archive                            |
-| --------------------- | ----------------- | --------------------------- | ------------------------------- | ---------------------------- | ----------------------------------- | ---------------------------------- |
-| append(data, content) | print(args*)      | get(content, keyword)       | getuser ()                      | mkdir(file*)                 | uuid()                              | extract(archive_path, destination) |
-| error(message)        | input(args)       | search(string, keyword)     | getip()                         | rmdir(file*)                 | random(length)                      |                                    |
-| import(pypath)                      | system(command*)  | matching(string, keyword)   | start(port)                     | touch(file*)                 | randint(length)                     |                                    |
-| exit(status)                      |                   | len(string)                 | close(server)                   | rmfile(file*)                | choice(array_or_string_data, range) |                                    |
-|                       |                   | strip(string)               | connect(host, port)             | write(name, content)         |                                     |                                    |
-|                       |                   | lower(string)               | disconnect(connection)          | read(file)                   |                                     |                                    |
-|                       |                   | upper(string)               | timeout(connection, seconds)    | move(old_path, new_path)     |                                     |                                    |
-|                       |                   | split(string, delimeters)   | listen(server)                  | rename(old_name, new_name)   |                                     |                                    |
-|                       |                   | join(string, delimeters)    | wait(connection)                | copy(old_path, new_path)     |                                     |                                    |
-|                       |                   |                             | request(server, data)           | exists(path)                 |                                     |                                    |
-|                       |                   |                             | response(request_data, data)    | pwd()                        |                                     |                                    |
-|                       |                   |                             | upload(request_data, data)      | home()                       |                                     |                                    |
-|                       |                   |                             | download(resource, destination) | chdir(location)              |                                     |                                    |
-|                       |                   |                             |                                 | listdir(location)            |                                     |                                    |
-|                       |                   |                             |                                 | load(file_name)              |                                     |                                    |
-|                       |                   |                             |                                 |                              |                                     |                                    |
+| Std                   | String                    | Network                         | OS Management                   | Random                              | Archive                             |
+| --------------------- | ------------------------- | ------------------------------- | ------------------------------- | ----------------------------------- | ----------------------------------- |
+| append(data, content) | get(content, keyword)     | getuser ()                      | mkdir(file*)                    | uuid()                              | extract(archive_path, destination)  |
+| error(message)        | search(string, keyword)   | getip()                         | rmdir(file*)                    | random(length)                      |                                     |
+| import(pypath)        | matching(string, keyword) | start(port)                     | touch(file*)                    | randint(length)                     |                                     |
+| exit(status)          | len(string)               | close(server)                   | rmfile(file*)                   | choice(array_or_string_data, range) |                                     |
+| system(command*)      | strip(string)             | connect(host, port)             | write(name, content)            |                                     |                                     |
+|                       | upper(string)             | disconnect(connection)          | read(file)                      |                                     |                                     | 
+|                       | split(string, delimeters) | timeout(connection, seconds)    | move(old_path, new_path)        |                                     |                                     |
+|                       | join(string, delimeters)  | listen(server)                  | rename(old_name, new_name)      |                                     |                                     |
+|                       | regex(keyword, string)    | wait(connection)                | copy(old_path, new_path)        |                                     |                                     |
+|                       |                           | request(server, data)           | exists(path)                    |                                     |                                     |
+|                       |                           | response(request_data, data)    | pwd()                           |                                     |                                     |
+|                       |                           | upload(request_data, data)      | home()                          |                                     |                                     |
+|                       |                           | download(resource, destination) | chdir(location)                 |                                     |                                     |
+|                       |                           |                                 | listdir(location)               |                                     |                                     |
+|                       |                           |                                 | load(file_name)                 |                                     |                                     |
+|                       |                           |                                 |                                 |                                     |                                     |
 
 ## Support
-- `int`, `string`, `boolean`, `null` data type
+- `int`, `string`, `boolean`, `null`, `range` data type
 - support custom datatype
 - `.own` extension
 - argument input using `@` symbols
@@ -325,5 +340,9 @@ p.getScore(p.point)
 ## Notes
 * this language use `0-based-indexing`
 * not support `float` data type
-* support one line code for `if` `else` `func` and `for`
-* `struct` only support `struct`, `func`, `typedef`, `let` and `const`
+* support one line code for `if` `else` `function` and `for`
+* `struct` only support `struct`, `function`, `typedef`, `let` and `const`
+* use @2 for argument number 1, because :
+    - @0 : software name
+    - @1 : file name
+    - @2 : first argument

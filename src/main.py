@@ -21,7 +21,10 @@ def format_val(v):
 
 class ArrayObject:
     def __init__(self, elements): self.elements = elements if elements is not None else []
-    def __getitem__(self, index): return self.elements[index]
+    def __getitem__(self, index):
+        if isinstance(index, int) and (index < -len(self.elements) or index >= len(self.elements)):
+            return None
+        return self.elements[index]
 
     def __repr__(self):
         items = []
@@ -111,6 +114,35 @@ class StructInstance:
 
     def __repr__(self): return f"<struct-instance {self.struct_def.name}>"
 
+ESCAPED_LINES = {
+    "n": "\n",
+    "t": "\t",
+    "r": "\r",
+    "\\": "\\",
+    '"': '\"',
+    "'": "\'"
+}
+
+def decode_escaped_lines(text: str) -> str:
+    out = []
+    i = 0
+
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\":
+            if i + 1 >= len(text):
+                raise SystemError("Trailing backslash in string literal")
+            next = text[i + 1]
+
+            if next not in ESCAPED_LINES:
+                raise SystemError(f"Unknown escaped lines: \\{next}")
+            out.append(ESCAPED_LINES[next])
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
 class Environment(Interpreter):
     def __init__(self, source_dir, cli_args=None, project_root=None):
         super().__init__()
@@ -130,7 +162,7 @@ class Environment(Interpreter):
                 attr = getattr(runtime, attr_name)
                 if callable(attr) and not isinstance(attr, type):
                     self.env[attr_name] = PythonObject(attr_name, attr)
-                elif isinstance(attr, type):
+                elif isinstance(attr, type) and getattr(attr, "__module__", None) == runtime.__name__:
                     cls_instance = attr()
                     for method_name in dir(attr):
                         if not method_name.startswith("__"):
@@ -184,12 +216,12 @@ class Environment(Interpreter):
                 elif val is False: return "false"
                 elif val is None: return "null"
 
-                return str(val)
+                return decode_escaped_lines(str(val)) if isinstance(val, str) else str(val)
             except Exception as e:
                 return f"<eval-error: {expr_str}>"
 
         arg_str = re.sub(pattern, replace, raw)
-        return arg_str
+        return decode_escaped_lines(arg_str)
 
     def boolean(self, tree): return str(tree.children[0]) == "true"
     def var(self, tree): return self.search(str(tree.children[0]))
@@ -470,8 +502,6 @@ class Environment(Interpreter):
         return obj
 
     def func_call(self, tree):
-        print("FUNC_CALL TRIGGERED!")
-        print(tree.pretty())
         name = str(tree.children[0])
 
         if name in self.env and isinstance(self.env[name], PythonObject):
@@ -611,17 +641,19 @@ parser = Lark(
 )
 
 def version():
-    changelog_path = Path("CHANGELOG.txt")
+    base_dir = Path(__file__).resolve().parent
+    changelog_path = base_dir / "CHANGELOG.txt"
+
+    if not changelog_path.is_file(): changelog_path = base_dir.parent / "CHANGELOG.txt"
     if not changelog_path.is_file(): return "1.0.0"
 
-    content = changelog_path.read_text(encoding='utf-8').strip()
+    content = changelog_path.read_text(encoding="utf-8").strip()
     if not content: return "1.0.0"
 
-    lines = [b.strip() for b in content.split("\n\n") if b.strip()]
-    if lines:
-        latest_block = lines[-1]
-        first_line = latest_block.splitlines()[0].strip()
-        return first_line
+    for line in reversed(content.splitlines()):
+        clean = line.strip()
+        if re.match(r"^(?:Own\s+)?\d+\.\d+\.\d+\b", clean, re.IGNORECASE):
+            return clean
     return "1.0.0"
 
 VERSION = version()
@@ -668,7 +700,7 @@ def main():
             print(f"Error: File {target} not found!")
             return
 
-        cli_args = args[1:]
+        cli_args = [sys.argv[0], file_path] + args[1:]
         env = Environment(target.parent, cli_args=cli_args, project_root=target.parent)
         source = target.read_text(encoding="utf-8")
         tree = parser.parse(source)

@@ -122,31 +122,24 @@ def import_module(file_path):
     except Exception as e:
         raise SystemError(f"Failed to import module '{cleaned_path}': {e}")
 
-class IO:
-    def print(self, *args, **kwargs):
-        formatted_args = [convert(arg) for arg in args]
-        builtins.print(*formatted_args, **kwargs)
+def system(command, *args, **kwargs):
+    try:
+        result = subprocess.run(
+            command,
+            shell=True,
+            capture_output=True,
+            check=True,
+            *args, **kwargs
+        )
+        return result.stdout.strip()
 
-    def input(self, prompt=""): return builtins.input(prompt)
-
-    def system(self, command, *args, **kwargs):
-        try:
-            result = subprocess.run(
-                command,
-                shell=True,
-                capture_output=True,
-                check=True,
-                *args, **kwargs
-            )
-            return result.stdout.strip()
-
-        except subprocess.CalledProcessError as e:
-            err = e.stderr.strip() if e.stderr else str(e)
-            error(f"Command failed: {err}")
-            return None
+    except subprocess.CalledProcessError as e:
+        err = e.stderr.strip() if e.stderr else str(e)
+        error(f"Command failed: {err}")
+        return None
 
 class String:
-    def search(self, string, keyword): return keyword in string
+    def search(self, string, keyword): return re.search(keyword, string, re.MULTILINE)
     def matching(self, string, keyword): return string.find(keyword)
 
     def len(self, string): return int(len(string))
@@ -179,6 +172,10 @@ class String:
             pass
 
         return keyword
+
+    def regex(self, keyword, string):
+        result = re.search(keyword, string)
+        return result.group(0) if result else ""
 
 class Random:
     def uuid(self): return uuid.uuid4()
