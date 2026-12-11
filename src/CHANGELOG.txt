@@ -46,3 +46,6 @@ Own 2.0.1 : String Expanded
 - change how ArrayObject work
 - fix some bugs
 - polish README.md
+
+Own 2.0.2 : Bug Bounty
+- fix bugs

@@ -7,6 +7,9 @@ import tomllib, random
 import string, zipfile
 import tarfile, sys
 import importlib.util, re
+from typing import Any, Callable, TypeAlias
+
+RuntimeValue: TypeAlias = Any
 
 class SystemError(Exception): pass
 def ignore(func):
@@ -14,7 +17,7 @@ def ignore(func):
     return func
 
 @ignore
-def convert(value):
+def convert(value: RuntimeValue) -> str:
     if value is True: return "true"
     elif value is False: return "false"
     elif value is None: return "null"
@@ -31,39 +34,39 @@ def convert(value):
     return str(value)
 
 class OS:
-    def mkdir(self, name, *args, **kwargs): Path(name).mkdir(exist_ok=True, *args, **kwargs)
-    def rmdir(self, name, *args, **kwargs): shutil.rmtree(name, *args, **kwargs)
+    def mkdir(self, name: str | os.PathLike[str], *args: Any, **kwargs: Any) -> None: Path(name).mkdir(exist_ok=True, *args, **kwargs)
+    def rmdir(self, name: str | os.PathLike[str], *args: Any, **kwargs: Any) -> None: shutil.rmtree(name, *args, **kwargs)
 
-    def touch(self, name, *args, **kwargs): Path(name).touch(exist_ok=True, *args, **kwargs)
-    def rmfile(self, name, *args, **kwargs): Path(name).unlink(missing_ok=True, *args, **kwargs)
+    def touch(self, name: str | os.PathLike[str], *args: Any, **kwargs: Any) -> None: Path(name).touch(exist_ok=True, *args, **kwargs)
+    def rmfile(self, name: str | os.PathLike[str], *args: Any, **kwargs: Any) -> None: Path(name).unlink(missing_ok=True, *args, **kwargs)
 
-    def write(self, name, content):
+    def write(self, name: str | os.PathLike[str], content: str) -> None:
         with open(name, "w") as f: f.write(content)
 
-    def read(self, name):
+    def read(self, name: str | os.PathLike[str]) -> str:
         with open(name, "r") as f: return f.read()
 
-    def chdir(self, loc):
+    def chdir(self, loc: str | os.PathLike[str]) -> None:
         try:
             os.chdir(loc)
             print(os.getcwd())
         except FileNotFoundError: print("Folder not found!")
         except PermissionError: print("Dont have any permission!")
 
-    def listdir(self, loc="."):
+    def listdir(self, loc: str | os.PathLike[str] = ".") -> None:
         items = os.listdir(loc)
         for i in items: print(i)
 
-    def move(self, old, new):
+    def move(self, old: str | os.PathLike[str], new: str | os.PathLike[str]) -> None:
         c = Path(old)
         if c.exists(): shutil.move(old, new)
         else: print(f"Path not found! {old} -> {new}")
 
-    def rename(self, old, new):
+    def rename(self, old: str | os.PathLike[str], new: str | os.PathLike[str]) -> None:
         if Path(old).exists(): Path(old).rename(new)
         else: print(f"Path not found to rename! {old} -> {new}")
 
-    def copy(self, old, new):
+    def copy(self, old: str | os.PathLike[str], new: str | os.PathLike[str]) -> None:
         c = Path(old)
 
         if c.exists():
@@ -71,28 +74,30 @@ class OS:
             if c.is_dir(): shutil.copytree(old, new)
         else: print(f"Path not found! {old} -> {new}")
 
-    def exists(self, path):
+    def exists(self, path: str | os.PathLike[str]) -> bool:
         if not Path(path).exists():
             print(f"Path {path} not found!")
             return False
         return True
 
-    def load(self, name):
+    def load(self, name: str | os.PathLike[str]) -> str | None:
         if Path(name).exists():
             with open(name, "r") as f: return f.read()
         else: print(f"File {name} not found!")
 
-    def pwd(self): return os.getcwd()
-    def home(self): return Path.home()
+    def pwd(self) -> str: return os.getcwd()
+    def home(self) -> Path: return Path.home()
 
-def error(message): raise SystemError(message)
-def append(data, content):
+def error(message: str) -> None: raise SystemError(message)
+def append(data: str | os.PathLike[str], content: str) -> str | None:
     if Path(data).is_file() and Path(data).exists():
         with open(data, "a") as f: f.write(content)
     elif isinstance(data, str):
-        data += content
-    else: error(f"{data} isn't file or string")
-def exit(status=0): sys.exit(status)
+        return data + content
+    else:
+        error(f"{data} isn't file or string")
+    return None
+def exit(status: int = 0) -> None: sys.exit(status)
 
 def import_module(file_path):
     cleaned_path = re.sub(r'[\"\'`\s]', '', str(file_path))
@@ -122,12 +127,13 @@ def import_module(file_path):
     except Exception as e:
         raise SystemError(f"Failed to import module '{cleaned_path}': {e}")
 
-def system(command, *args, **kwargs):
+def system(command: str | list[str], *args: Any, **kwargs: Any) -> str:
     try:
         result = subprocess.run(
             command,
             shell=True,
             capture_output=True,
+            text=True,
             check=True,
             *args, **kwargs
         )
@@ -139,20 +145,21 @@ def system(command, *args, **kwargs):
         return None
 
 class String:
-    def search(self, string, keyword): return re.search(keyword, string, re.MULTILINE)
-    def matching(self, string, keyword): return string.find(keyword)
+    def search(self, string: str, keyword: str) -> bool: return re.search(keyword, string, re.MULTILINE) is not None
+    def matching(self, string: str, keyword: str) -> int: return string.find(keyword)
 
-    def len(self, string): return int(len(string))
-    def strip(self, string): return string.strip()
-    def lower(self, string): return string.lower()
+    def len(self, string: str) -> int: return int(len(string))
+    def strip(self, string: str) -> str: return string.strip()
+    def lower(self, string: str) -> str: return string.lower()
 
-    def upper(self, string): return string.upper()
-    def split(self, string, delimeters): return string.split(delimeters)
-    def join(self, array, delimeters): return delimeters.join(array)
+    def upper(self, string: str) -> str: return string.upper()
+    def split(self, string: str, delimeters: str | None = None) -> list[str]: return string.split(delimeters)
+    def join(self, array: list[Any], delimeters: str = "") -> str:
+        if not isinstance(array, (list, tuple)):
+            raise TypeError("join() expects an array")
+        return delimeters.join(str(item) for item in array)
 
-    def get(self, content, keyword):
-        if not self.search(content, keyword): return keyword
-
+    def get(self, content: str, keyword: str) -> RuntimeValue:
         try:
             json_parse = json.loads(content)
             if isinstance(json_parse, dict) and keyword in json_parse:
@@ -173,32 +180,36 @@ class String:
 
         return keyword
 
-    def regex(self, keyword, string):
+    def regex(self, keyword: str, string: str) -> str:
         result = re.search(keyword, string)
         return result.group(0) if result else ""
 
 class Random:
-    def uuid(self): return uuid.uuid4()
-    def randint(self, length): return ''.join(random.choices(string.digits, k=int(length)))
+    def uuid(self) -> str: return str(uuid.uuid4())
+    def randint(self, length: int) -> str: return ''.join(random.choices(string.digits, k=int(length)))
     
-    def random(self, length):
+    def random(self, length: int) -> str:
         char = string.ascii_letters + string.digits + string.punctuation
         return ''.join(random.choices(char, k=int(length)))
 
-    def choice(self, data, range_obj):
-        if isinstance(range_obj, range): k = random.choice(list(data))
-        else: k = int(range_obj)
-
-        k = max(1, min(k, len(data)))
-        select = random.sample(list(data), k)
-
+    def choice(self, data: str | list[Any] | tuple[Any, ...], range_obj: int | range) -> str | list[Any]:
+        if not data:
+            return "" if isinstance(data, str) else []
+        if isinstance(range_obj, range):
+            if len(range_obj) == 0:
+                raise ValueError("choice range cannot be empty")
+            count = random.choice(range_obj)
+        else:
+            count = int(range_obj)
+        count = max(1, min(count, len(data)))
+        selected = random.sample(list(data), count)
         if isinstance(data, str):
-            return "".join(select) if len(select) > 1 else select[0]
-        return select
+            return "".join(selected)
+        return selected
 
 class Network:
-    def getuser(self): return getpass.getuser()
-    def getip(self):
+    def getuser(self) -> str: return getpass.getuser()
+    def getip(self) -> str:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         target = ("1.1.1.1", 80)
 
@@ -208,7 +219,7 @@ class Network:
         finally:
             sock.close()
 
-    def start(self, port):
+    def start(self, port: int) -> socket.socket:
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
@@ -220,11 +231,11 @@ class Network:
             server.close()
             raise
     
-    def close(self, server):
+    def close(self, server: socket.socket) -> bool:
         server.close()
         return True
     
-    def connect(self, host, port):
+    def connect(self, host: str, port: int) -> socket.socket:
         client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
         try:
@@ -234,24 +245,25 @@ class Network:
             client.close()
             raise
     
-    def disconnect(self, connection):
+    def disconnect(self, connection: socket.socket) -> bool:
         connection.close()
         return True
 
-    def timeout(self, connection, sec):
+    def timeout(self, connection: socket.socket, sec: float) -> bool:
         connection.settimeout(sec)
         return True
 
-    def listen(self, server):
+    def listen(self, server: socket.socket) -> socket.socket:
         connection, addr = server.accept()
         return connection
 
-    def wait(self, connection):
+    def wait(self, connection: socket.socket) -> str | None:
         data = connection.recv(4096)
-        if not data: return None
+        if not data:
+            return None
         return data.decode("utf-8")
 
-    def request(self, server, data=None):
+    def request(self, server: str, data: RuntimeValue = None) -> dict[str, RuntimeValue]:
         print(f"Sending request to server {server} ....")
         if server.startswith("http://") or server.startswith("https://"):
             try:
@@ -261,6 +273,7 @@ class Network:
                 with urllib.request.urlopen(req, timeout=5) as res:
                     return {
                         "status": "success",
+                        "url": server,
                         "content": res.read().decode("utf-8")
                     }
                 
@@ -278,11 +291,8 @@ class Network:
                 if data: sock.sendall(data.encode("utf-8"))
 
                 raw = sock.recv(4096)
-                sock.close()
-
                 return {
                     "status": "success",
-                    "socket": sock,
                     "content": raw.decode("utf-8") if raw else ""
                 }
             except Exception as e:
@@ -290,8 +300,10 @@ class Network:
                     "status": "error",
                     "content": str(e)
                 }
+            finally:
+                sock.close()
 
-    def response(self, request, data=None):
+    def response(self, request: dict[str, RuntimeValue] | None, data: RuntimeValue = None) -> RuntimeValue:
         print(f"Processing response for request {request} ....")
         if not request or request.get("status") == "error":
             if request and "socket" in request:
@@ -303,7 +315,7 @@ class Network:
         try: return json.loads(server_output)
         except: return server_output
     
-    def download(self, resource, destination):
+    def download(self, resource: str, destination: str) -> str | None:
         Path(destination).mkdir(parents=True, exist_ok=True)
 
         if resource.endswith(".git") or "github.com" in resource:
@@ -340,7 +352,7 @@ class Network:
             error("Unsupported resource format. Please provide a valid URL, Git repository, or SCP path.")
             return None
     
-    def upload(self, request_data, data):
+    def upload(self, request_data: dict[str, RuntimeValue], data: RuntimeValue) -> str | bool | None:
         if not request_data or request_data.get("status") == "error":
             err_msg = request_data.get("content", "Unknown error") if request_data else "No request data"
             error(f"Upload cancelled due to request error: {err_msg}")
@@ -424,14 +436,22 @@ class Network:
         return True
 
 class Archive:
-    def extract(self, archive_path, destination):
-        Path(archive_path).mkdir(parents=True, exist_ok=True)
+    def extract(self, archive_path: str, destination: str) -> str | None:
+        Path(destination).mkdir(parents=True, exist_ok=True)
 
         if archive_path.endswith(".zip"):
             try:
                 print("Extracting ZIP archive ....")
+                destination_path = Path(destination).resolve()
                 with zipfile.ZipFile(archive_path, 'r') as zip_ref:
-                    zip_ref.extractall(destination)
+                    for member in zip_ref.infolist():
+                        target = (destination_path / member.filename).resolve()
+                        mode = (member.external_attr >> 16) & 0o170000
+                        if target != destination_path and destination_path not in target.parents:
+                            raise SystemError(f"Unsafe archive path: {member.filename}")
+                        if mode == 0o120000:
+                            raise SystemError(f"Symbolic links are not allowed in archives: {member.filename}")
+                    zip_ref.extractall(destination_path)
                 print(f"Archive extracted successfully to: {destination}")
                 return destination
             except Exception as e:
@@ -439,9 +459,16 @@ class Archive:
                 return None
         elif archive_path.endswith((".tar.gz", ".tgz", ".tar")):
             try:
-                print("Extracting TAR.GZ archive ....")
-                with tarfile.open(archive_path, 'r:gz') as tar_ref:
-                    tar_ref.extractall(destination)
+                print("Extracting TAR archive ....")
+                destination_path = Path(destination).resolve()
+                with tarfile.open(archive_path, 'r:*') as tar_ref:
+                    for member in tar_ref.getmembers():
+                        target = (destination_path / member.name).resolve()
+                        if target != destination_path and destination_path not in target.parents:
+                            raise SystemError(f"Unsafe archive path: {member.name}")
+                        if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+                            raise SystemError(f"Unsupported archive entry type: {member.name}")
+                    tar_ref.extractall(destination_path)
                 print(f"Archive extracted successfully to: {destination}")
                 return destination
             except Exception as e:

@@ -99,6 +99,11 @@ own myfile.own alex
 - polish README.md
 ```
 
+## Update 2.0.2
+```txt
+- fix bugs
+```
+
 ## Example
 ### echo
 ```

@@ -2,6 +2,9 @@ from pathlib import Path
 from lark import Lark
 from lark.visitors import Interpreter
 import sys, re
+from typing import Any, Callable, TypeAlias
+
+RuntimeValue: TypeAlias = Any
 import runtime
 
 GRAMMAR = Path(__file__).parent / "grammer.lark"
@@ -20,9 +23,11 @@ def format_val(v):
     return repr(v)
 
 class ArrayObject:
-    def __init__(self, elements): self.elements = elements if elements is not None else []
-    def __getitem__(self, index):
-        if isinstance(index, int) and (index < -len(self.elements) or index >= len(self.elements)):
+    def __init__(self, elements: list[RuntimeValue] | None) -> None: self.elements: list[RuntimeValue] = elements if elements is not None else []
+    def __getitem__(self, index: int) -> RuntimeValue:
+        if type(index) is not int:
+            raise TypeError("Array index must be an integer")
+        if index < -len(self.elements) or index >= len(self.elements):
             return None
         return self.elements[index]
 
@@ -37,7 +42,7 @@ class ArrayObject:
         return f"[{', '.join(items)}]"
 
 class DictObject:
-    def __init__(self, elements): self.elements = dict(elements)
+    def __init__(self, elements: dict[str, RuntimeValue]) -> None: self.elements: dict[str, RuntimeValue] = dict(elements)
 
     def get(self, key):
         if key not in self.elements: raise KeyError(f"Key '{key}' not registered!")
@@ -59,7 +64,7 @@ class DictObject:
         return f"{{{', '.join(items)}}}"
 
 class FunctionObject:
-    def __init__(self, name, param, block, closure, defaults=None, is_rest=False):
+    def __init__(self, name: str, param: list[str], block: Any, closure: 'Environment', defaults: dict[str, Any] | None = None, is_rest: bool = False) -> None:
         self.name = name
         self.param = param
         self.block = block
@@ -70,13 +75,13 @@ class FunctionObject:
     def __repr__(self): return f"<function {self.name}({', '.join(self.param)})>"
 
 class PythonObject:
-    def __init__(self, name, func):
+    def __init__(self, name: str, func: Callable[..., RuntimeValue]) -> None:
         self.name = name
         self.func = func
     def __repr__(self): return f"<python-function {self.name}>"
 
 class RangeObject:
-    def __init__(self, start, end):
+    def __init__(self, start: int, end: int) -> None:
         self.start = start
         self.end = end
         if start <= end: self.elements = list(range(start, end + 1))
@@ -85,7 +90,7 @@ class RangeObject:
     def __repr__(self): return f"[{', '.join(map(str, self.elements))}]"
 
 class StructObject:
-    def __init__(self, name, body, instance):
+    def __init__(self, name: str, body: list[Any], instance: 'Environment') -> None:
         self.name = name
         self.body = body
         self.instance = instance
@@ -93,12 +98,14 @@ class StructObject:
     def __repr__(self): return f"<struct {self.name}>"
 
 class StructInstance:
-    def __init__(self, struct_def):
+    def __init__(self, struct_def: StructObject) -> None:
         self.struct_def = struct_def
         self.fields = {}
 
         local_env = Environment(struct_def.instance.source_dir, [], project_root=struct_def.instance.root)
         local_env.env = dict(struct_def.instance.env)
+        local_env.const = set(struct_def.instance.const)
+        local_env.typedefs = dict(struct_def.instance.typedefs)
 
         for child in struct_def.body: local_env.visit(child)
         self.fields = dict(local_env.env)
@@ -130,13 +137,13 @@ def decode_escaped_lines(text: str) -> str:
     while i < len(text):
         ch = text[i]
         if ch == "\\":
-            if i + 1 >= len(text):
-                raise SystemError("Trailing backslash in string literal")
-            next = text[i + 1]
+            if i + 1 >= len(text): raise SystemError("Trailing backslash in string literal")
+            nxt = text[i + 1]
 
-            if next not in ESCAPED_LINES:
-                raise SystemError(f"Unknown escaped lines: \\{next}")
-            out.append(ESCAPED_LINES[next])
+            if nxt not in ESCAPED_LINES: raise SystemError(f"Unknown escape sequence: \\{nxt}")
+
+            if nxt in ESCAPED_LINES: out.append(ESCAPED_LINES[nxt])
+            else: out.append("\\" + nxt)
             i += 2
         else:
             out.append(ch)
@@ -144,18 +151,19 @@ def decode_escaped_lines(text: str) -> str:
     return "".join(out)
 
 class Environment(Interpreter):
-    def __init__(self, source_dir, cli_args=None, project_root=None):
+    def __init__(self, source_dir: str | Path, cli_args: list[str] | None = None, project_root: str | Path | None = None) -> None:
         super().__init__()
-        self.env = {}
+        self.env: dict[str, RuntimeValue] = {}
         self.source_dir = Path(source_dir).resolve()
         self.root = Path(project_root if project_root is not None else source_dir).resolve()
 
-        self.const = set()
-        self._module_cache = {}
+        self.const: set[str] = set()
+        self._module_cache: dict[Path, Environment] = {}
+        self.packages: dict[str, Any] = {}
 
         terminal = cli_args if cli_args is not None else (sys.argv[2:] if len(sys.argv) > 2 else [])
         self.env["@"] = ArrayObject(terminal)
-        self.typedefs = {}
+        self.typedefs: dict[str, RuntimeValue] = {}
 
         for attr_name in dir(runtime):
             if not attr_name.startswith("__"):
@@ -165,7 +173,7 @@ class Environment(Interpreter):
                 elif isinstance(attr, type) and getattr(attr, "__module__", None) == runtime.__name__:
                     cls_instance = attr()
                     for method_name in dir(attr):
-                        if not method_name.startswith("__"):
+                        if not method_name.startswith("_"):
                             method = getattr(cls_instance, method_name, None)
                             if callable(method):
                                 self.env[method_name] = PythonObject(method_name, method)
@@ -180,27 +188,30 @@ class Environment(Interpreter):
                             clean_name = attr_name[2:-2]
                             self.env[clean_name] = PythonObject(clean_name, func)
 
-    def start(self, tree):
+    def start(self, tree: Any) -> RuntimeValue:
         result = None
         for child in tree.children:
             result = self.visit(child)
         return result
 
-    def range_expr(self, tree):
-        one = self.visit(tree.children[0])
-        end = self.visit(tree.children[1])
+    def range_expr(self, tree: Any) -> RangeObject:
+        operands = [child for child in tree.children if not hasattr(child, "type") or child.type != "DOTDOT"]
+        one = self.visit(operands[0])
+        end = self.visit(operands[1])
 
-        if not isinstance(one, int) and not isinstance(end, int):
-            raise TypeError("range bounderies must be a int")
+        if type(one) is not int or type(end) is not int:
+            raise TypeError("range boundaries must be integers")
         return RangeObject(one, end)
 
-    def unit(self, tree): return self.visit(tree.children[0])
-    def args(self, tree): return self.visit(tree.children[0])
-    def expr(self, tree): return self.visit(tree.children[0])
+    def unit(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0])
+    def args(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0])
+    def expr(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0])
 
-    def number(self, tree): return int(tree.children[0])
+    def number(self, tree: Any) -> int | float:
+        raw = str(tree.children[0])
+        return float(raw) if any(char in raw for char in ".eE") else int(raw)
 
-    def string(self, tree):
+    def string(self, tree: Any) -> RuntimeValue:
         raw = str(tree.children[0])[1:-1]
         pattern = r'\${([^}]+)}'
 
@@ -223,80 +234,104 @@ class Environment(Interpreter):
         arg_str = re.sub(pattern, replace, raw)
         return decode_escaped_lines(arg_str)
 
-    def boolean(self, tree): return str(tree.children[0]) == "true"
-    def var(self, tree): return self.search(str(tree.children[0]))
+    def boolean(self, tree: Any) -> RuntimeValue: return str(tree.children[0]) == "true"
+    def var(self, tree: Any) -> RuntimeValue: return self.search(str(tree.children[0]))
 
-    def search(self, name):
+    def search(self, name: str) -> RuntimeValue:
         if name not in self.env: raise NameError(f"Undefined '{name}' variable!")
         return self.env[name]
 
-    def register(self, tree):
+    def register(self, tree: Any) -> RuntimeValue:
         name, value = tree.children
+        name = str(name)
+        if name in self.const:
+            raise TypeError(f"Cannot reassign constant '{name}'")
         value = self.visit(value)
-        self.env[str(name)] = value
+        self.env[name] = value
         return value
 
-    def empty_value(self, tree):
+    def empty_value(self, tree: Any) -> None:
         name = str(tree.children[0])
+        if name in self.const:
+            raise TypeError(f"Cannot redeclare constant '{name}'")
         self.env[name] = None
         return None
 
-    def update(self, tree):
+    def update(self, tree: Any) -> RuntimeValue:
         name, value = tree.children
-        if name in self.const: raise TypeError(f"Variable '{name}' is a constanta!")
+        name = str(name)
+        if name in self.const: raise TypeError(f"Variable '{name}' is a constant!")
+        if name not in self.env: raise NameError(f"Undefined '{name}' variable!")
 
         value = self.visit(value)
-        self.env[str(name)] = value
+        self.env[name] = value
         return value
 
-    def _compound(self, tree, operation):
+    def _compound(self, tree, operation: Callable[[Any, Any], Any]) -> RuntimeValue:
         name, value = tree.children
         if name in self.const: raise TypeError(f"Variable '{name}' is constanta!")
 
+        name = str(name)
+        if name not in self.env: raise NameError(f"Undefined '{name}' variable!")
         value = self.visit(value)
-        self.env[str(name)] = operation(self.search(str(name)), value)
+        self.env[name] = operation(self.search(name), value)
         return self.env[str(name)]
 
-    def add_equal(self, tree): return self._compound(tree, lambda a, b: a + b)
-    def min_equal(self, tree): return self._compound(tree, lambda a, b: a - b)
-    def mul_equal(self, tree): return self._compound(tree, lambda a, b: a * b)
-    def div_equal(self, tree): return self._compound(tree, lambda a, b: a / b)
-    def domain_equal(self, tree): return self._compound(tree, lambda a, b: a ** b)
+    def add_equal(self, tree: Any) -> RuntimeValue: return self._compound(tree, lambda a, b: a + b)
+    def min_equal(self, tree: Any) -> RuntimeValue: return self._compound(tree, lambda a, b: a - b)
+    def mul_equal(self, tree: Any) -> RuntimeValue: return self._compound(tree, lambda a, b: a * b)
+    def div_equal(self, tree: Any) -> RuntimeValue: return self._compound(tree, lambda a, b: a / b)
+    def domain_equal(self, tree: Any) -> RuntimeValue: return self._compound(tree, lambda a, b: a ** b)
 
-    def add(self, tree): return self.visit(tree.children[0]) + self.visit(tree.children[1])
-    def sub(self, tree): return self.visit(tree.children[0]) - self.visit(tree.children[1])
-    def mul(self, tree): return self.visit(tree.children[0]) * self.visit(tree.children[1])
-    def div(self, tree): return self.visit(tree.children[0]) / self.visit(tree.children[1])
-    def domain(self, tree): return self.visit(tree.children[0]) ** self.visit(tree.children[1])
-    def mod(self, tree): return self.visit(tree.children[0]) % self.visit(tree.children[1])
+    def add(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) + self.visit(tree.children[1])
+    def sub(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) - self.visit(tree.children[1])
+    def mul(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) * self.visit(tree.children[1])
+    def div(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) / self.visit(tree.children[1])
+    def domain(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) ** self.visit(tree.children[1])
+    def mod(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) % self.visit(tree.children[1])
 
-    def d_equal(self, tree): return self.visit(tree.children[0]) == self.visit(tree.children[1])
-    def n_equal(self, tree): return self.visit(tree.children[0]) != self.visit(tree.children[1])
-    def less_than(self, tree): return self.visit(tree.children[0]) < self.visit(tree.children[1])
-    def greater_than(self, tree): return self.visit(tree.children[0]) > self.visit(tree.children[1])
-    def lt_equal(self, tree): return self.visit(tree.children[0]) <= self.visit(tree.children[1])
-    def gt_equal(self, tree): return self.visit(tree.children[0]) >= self.visit(tree.children[1])
+    def d_equal(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) == self.visit(tree.children[1])
+    def n_equal(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) != self.visit(tree.children[1])
+    def less_than(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) < self.visit(tree.children[1])
+    def greater_than(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) > self.visit(tree.children[1])
+    def lt_equal(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) <= self.visit(tree.children[1])
+    def gt_equal(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0]) >= self.visit(tree.children[1])
 
-    def and_logic(self, tree): return bool(self.visit(tree.children[0])) and bool(self.visit(tree.children[1]))
-    def or_logic(self, tree): return bool(self.visit(tree.children[0])) or bool(self.visit(tree.children[1]))
-    def not_logic(self, tree): return not self.visit(tree.children[0])
+    def and_logic(self, tree: Any) -> RuntimeValue: return bool(self.visit(tree.children[0])) and bool(self.visit(tree.children[1]))
+    def or_logic(self, tree: Any) -> RuntimeValue: return bool(self.visit(tree.children[0])) or bool(self.visit(tree.children[1]))
+    def not_logic(self, tree: Any) -> RuntimeValue: return not self.visit(tree.children[0])
+    def negate(self, tree: Any) -> RuntimeValue:
+        value = self.visit(tree.children[0])
+        if type(value) not in (int, float):
+            raise TypeError("Unary '-' expects a number")
+        return -value
 
-    def inc(self, tree):
-        name = str(tree.children[0])
-        tree.children = [name, 1]
-        return self.add_equal(tree)
+    def inc(self, tree: Any) -> RuntimeValue:
+        name_token = next(child for child in tree.children if getattr(child, "type", None) == "CNAME")
+        name = str(name_token)
+        if name in self.const: raise TypeError(f"Variable '{name}' is constant!")
+        current = self.search(name)
+        if type(current) not in (int, float):
+            raise TypeError(f"Cannot increment non-numeric variable '{name}'")
+        self.env[name] = current + 1
+        return self.env[name]
 
-    def dec(self, tree):
-        name = str(tree.children[0])
-        tree.children = [name, 1]
-        return self.min_equal(tree)
+    def dec(self, tree: Any) -> RuntimeValue:
+        name_token = next(child for child in tree.children if getattr(child, "type", None) == "CNAME")
+        name = str(name_token)
+        if name in self.const: raise TypeError(f"Variable '{name}' is constant!")
+        current = self.search(name)
+        if type(current) not in (int, float):
+            raise TypeError(f"Cannot decrement non-numeric variable '{name}'")
+        self.env[name] = current - 1
+        return self.env[name]
 
-    def ternary_logic(self, tree):
+    def ternary_logic(self, tree: Any) -> RuntimeValue:
         condition = self.visit(tree.children[0])
         if condition: return self.visit(tree.children[1])
         else: return self.visit(tree.children[2])
 
-    def array(self, tree):
+    def array(self, tree: Any) -> RuntimeValue:
         elements = []
         for child in tree.children:
             if child is None: continue
@@ -306,39 +341,44 @@ class Environment(Interpreter):
             else: elements.append(val)
         return ArrayObject(elements)
 
-    def pair(self, tree):
+    def pair(self, tree: Any) -> RuntimeValue:
         key = str(tree.children[0])
         value = self.visit(tree.children[1])
         return key, value
 
-    def dict(self, tree):
+    def dict(self, tree: Any) -> RuntimeValue:
         pairs = {}
         for i in tree.children:
             k, v = self.visit(i)
             pairs[k] = v
         return DictObject(pairs)
 
-    def let_array(self, tree):
+    def let_array(self, tree: Any) -> RuntimeValue:
         name, value = tree.children
+        name = str(name)
+        if name in self.const: raise TypeError(f"Variable '{name}' is constant!")
         val = self.visit(value)
-        self.env[str(name)] = val
+        self.env[name] = val
         return val
 
-    def arr_index(self, tree):
+    def arr_index(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
         index = tree.children[1]
         array_index = self.visit(index)
         obj = self.search(name)
         if not isinstance(obj, ArrayObject): raise TypeError(f"Variable '{name}' isn't regular array!")
+        if type(array_index) is not int: raise TypeError("Array index must be an integer")
         return obj[array_index]
 
-    def let_dict(self, tree):
+    def let_dict(self, tree: Any) -> RuntimeValue:
         name, value = tree.children
+        name = str(name)
+        if name in self.const: raise TypeError(f"Variable '{name}' is constant!")
         val = self.visit(value)
-        self.env[str(name)] = val
+        self.env[name] = val
         return val
 
-    def obj_access(self, tree):
+    def obj_access(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
         prop_name = str(tree.children[1])
         obj = self.search(name)
@@ -347,10 +387,11 @@ class Environment(Interpreter):
         elif isinstance(obj, DictObject): return obj.get(prop_name)
         raise TypeError(f"Variable '{name}' isn't a struct or object!")
 
-    def obj_assignment(self, tree):
+    def obj_assignment(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
         prop_name = str(tree.children[1])
         expr = tree.children[2]
+        if name in self.const: raise TypeError(f"Variable '{name}' is constant!")
         obj = self.search(name)
         val = self.visit(expr)
 
@@ -358,45 +399,51 @@ class Environment(Interpreter):
         elif isinstance(obj, DictObject): return obj.set(prop_name, val)
         raise TypeError(f"Variable '{name}' isn't a struct or object!")
 
-    def arg_base(self, tree): return self.search("@")
-    def arg_base_index(self, tree):
+    def arg_base(self, tree: Any) -> RuntimeValue: return self.search("@")
+    def arg_base_index(self, tree: Any) -> RuntimeValue:
         index = int(tree.children[1])
         arr = self.search("@")
         if not isinstance(arr, ArrayObject): raise TypeError("Symbol '@' isn't a valid array!")
         return arr[index]
 
-    def expr_stmt(self, tree): return self.visit(tree.children[0])
-    def null_expr(self, tree): return None
+    def arg_base_negative_index(self, tree: Any) -> RuntimeValue:
+        index = -int(tree.children[2])
+        arr = self.search("@")
+        if not isinstance(arr, ArrayObject): raise TypeError("Symbol '@' isn't a valid array!")
+        return arr[index]
 
-    def echo_stmt(self, tree):
+    def expr_stmt(self, tree: Any) -> RuntimeValue: return self.visit(tree.children[0])
+    def null_expr(self, tree: Any) -> RuntimeValue: return None
+
+    def echo_stmt(self, tree: Any) -> RuntimeValue:
         values = [self.visit(i) for i in tree.children]
-        formatted = []
+        formatted: list[str] = []
         for v in values:
             if isinstance(v, RangeObject): formatted.append(" ".join(map(str, v.elements)))
-            if v is True: formatted.append("true")
+            elif v is True: formatted.append("true")
             elif v is False: formatted.append("false")
             elif v is None: formatted.append("null")
-            else: formatted.append(v)
+            else: formatted.append(str(v))
         print(*formatted)
         return values
 
-    def return_stmt(self, tree):
+    def return_stmt(self, tree: Any) -> RuntimeValue:
         value = self.visit(tree.children[0])
         raise ReturnSignal(value)
 
-    def if_stmt(self, tree):
+    def if_stmt(self, tree: Any) -> RuntimeValue:
         condition = self.visit(tree.children[0])
         if condition: return self.visit(tree.children[1])
         elif len(tree.children) > 2 and tree.children[2] is not None:
             return self.visit(tree.children[2])
         return None
 
-    def block(self, tree):
+    def block(self, tree: Any) -> RuntimeValue:
         result = None
         for child in tree.children: result = self.visit(child)
         return result
 
-    def for_stmt(self, tree):
+    def for_stmt(self, tree: Any) -> RuntimeValue:
         condition, body = tree.children
         result = None
         while self.visit(condition):
@@ -405,15 +452,17 @@ class Environment(Interpreter):
             except BreakSignal: break
         return result
 
-    def typedef_stmt(self, tree):
+    def typedef_stmt(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
         value = self.visit(tree.children[1])
         self.typedefs[name] = value
         return value
 
-    def typed_register(self, tree):
+    def typed_register(self, tree: Any) -> RuntimeValue:
         type_name = str(tree.children[0])
         var = str(tree.children[1])
+        if var in self.const: raise TypeError(f"Variable '{var}' is constant!")
+        if var in self.env: raise NameError(f"Variable '{var}' has already been declared!")
 
         if type_name in self.typedefs and isinstance(self.typedefs[type_name], StructObject):
             struct_def = self.typedefs[type_name]
@@ -430,19 +479,23 @@ class Environment(Interpreter):
         self.env[var] = val
         return val
 
-    def typed_default_register(self, tree):
+    def typed_default_register(self, tree: Any) -> RuntimeValue:
         type_name = str(tree.children[0])
         var = str(tree.children[1])
 
-        if type_name not in self.env: raise NameError(f"Undefined type '{type_name}'")
-        default = self.env[type_name]
+        if type_name not in self.typedefs: raise NameError(f"Undefined type '{type_name}'")
+        default = self.typedefs[type_name]
+        if isinstance(default, StructObject):
+            instance = StructInstance(default)
+            self.env[var] = instance
+            return instance
         if default is None:
             raise TypeError(f"Cannot initialize variable '{var}': default value from '{type_name}' is null/empty!")
 
         self.env[var] = default
         return default
 
-    def struct_stmt(self, tree):
+    def struct_stmt(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
         body = tree.children[1:]
         struct_obj = StructObject(name, body, self)
@@ -451,10 +504,10 @@ class Environment(Interpreter):
         self.env[name] = struct_obj
         return struct_obj
 
-    def break_stmt(self, tree): raise BreakSignal()
-    def continue_stmt(self, tree): raise ContinueSignal()
+    def break_stmt(self, tree: Any) -> RuntimeValue: raise BreakSignal()
+    def continue_stmt(self, tree: Any) -> RuntimeValue: raise ContinueSignal()
 
-    def execute_external(self, path):
+    def execute_external(self, path: Path) -> None:
         if not hasattr(self, 'loaded_modules'): self.loaded_modules = set()
         resolved = path.resolve()
         if resolved in self.loaded_modules: return
@@ -469,7 +522,7 @@ class Environment(Interpreter):
         sub_env.loaded_modules = self.loaded_modules
         sub_env.visit(tree)
 
-    def reg_func(self, tree):
+    def reg_func(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
         param = tree.children[1]
         body = tree.children[2]
@@ -494,14 +547,14 @@ class Environment(Interpreter):
         self.env[name] = func_obj
         return func_obj
 
-    def search_func(self, name):
+    def search_func(self, name: str) -> FunctionObject:
         if name not in self.env: raise NameError(f"Function {name} not found!")
         obj = self.env[name]
         if not isinstance(obj, FunctionObject):
             raise TypeError(f"Variable {name} isn't regular function!")
         return obj
 
-    def func_call(self, tree):
+    def func_call(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
 
         if name in self.env and isinstance(self.env[name], PythonObject):
@@ -517,6 +570,8 @@ class Environment(Interpreter):
 
         local_env = Environment(self.source_dir, cli_args=[], project_root=self.root)
         local_env.env = dict(obj.closure.env)
+        local_env.const = set(obj.closure.const)
+        local_env.typedefs = dict(obj.closure.typedefs)
         local_env.packages = self.packages
 
         params = obj.param
@@ -531,7 +586,7 @@ class Environment(Interpreter):
                 if i < len(passed_values): local_env.env[p_name] = passed_values[i]
                 elif p_name in defaults: local_env.env[p_name] = local_env.visit(defaults[p_name])
                 else: raise TypeError(f"Function '{name}' missing required argument '{p_name}'!")
-            
+
             rest_vals = passed_values[fixed_count:]
             local_env.env["..."] = ArrayObject(rest_vals)
         else:
@@ -543,24 +598,23 @@ class Environment(Interpreter):
                     val_idx += 1
                 elif p_name in defaults: local_env.env[p_name] = local_env.visit(defaults[p_name])
                 else: raise TypeError(f"Function '{name}' missing argument for '{p_name}'!")
-            
+
             if val_idx < len(passed_values):
                 raise TypeError(f"Function '{name}' expects {len(params)} arguments, got {len(passed_values)}!")
 
         try: return local_env.visit(obj.block)
         except ReturnSignal as ret: return ret.value
 
-    def const_stmt(self, tree):
+    def const_stmt(self, tree: Any) -> RuntimeValue:
         name = str(tree.children[0])
-        value = tree.children[1]
-
-        if name in self.env: raise NameError(f"Variable '{name}' have been declarated before!")
+        if name in self.env:
+            raise NameError(f"Variable '{name}' has already been declared!")
+        value = self.visit(tree.children[1])
         self.const.add(name)
-        
         self.env[name] = value
         return value
 
-    def const_alias_stmt(self, tree):
+    def const_alias_stmt(self, tree: Any) -> RuntimeValue:
         alias = str(tree.children[0])
         name = str(tree.children[1])
 
@@ -569,13 +623,13 @@ class Environment(Interpreter):
         if name in self.env: raise NameError(f"Variable '{name}' have been declarated before!")
 
         if len(tree.children) > 2 and tree.children[2] is not None: value = self.visit(tree.children[2])
-        else: value = self.env.get(alias, None)
+        else: value = self.typedefs.get(alias, self.env.get(alias, None))
 
         self.const.add(name)
         self.env[name] = value
         return value
 
-    def import_stmt(self, tree):
+    def import_stmt(self, tree: Any) -> RuntimeValue:
         parts = [str(child) for child in tree.children]
 
         if len(parts) == 1:
@@ -598,7 +652,7 @@ class Environment(Interpreter):
                 if direct.is_file(): return self.reload(direct, part)
                 raise ImportError(f"Package or module '{'.'.join(parts[:i+1])}' not found!")
 
-    def reload(self, path, module_alias):
+    def reload(self, path: Path, module_alias: str) -> 'Environment':
         resolved_path = path.resolve()
 
         if resolved_path in self._module_cache:
@@ -621,7 +675,7 @@ class Environment(Interpreter):
         self.env.update(module_env.exports)
         return module_env
 
-    def concat_stmt(self, tree):
+    def concat_stmt(self, tree: Any) -> RuntimeValue:
         values = []
 
         for child in tree.children:
@@ -662,7 +716,7 @@ def helpme():
     print("usage: own [-mf] <file1> [file2] ...\n")
     print(f"{VERSION}")
 
-def main():
+def main() -> None:
     args = sys.argv[1:]
 
     if not args:

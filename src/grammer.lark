@@ -25,9 +25,9 @@ args: _LET CNAME "=" (expr | range_expr) -> register
     | CNAME "*=" value                      -> mul_equal
     | CNAME "/=" value                      -> div_equal
     | CNAME "^=" value                      -> domain_equal
-    | obj_acc                               -> obj_assignment
-    | CNAME CNAME "=" (expr | range_expr | array | dict) -> typed_register
-    | CNAME CNAME                           -> typed_default_register
+    | obj_acc
+    | typed_register
+    | typed_default_register
 
 ?value: expr
       | array
@@ -75,14 +75,15 @@ AT: "@"
       | unary "^" power -> domain
 
 ?unary: "!" unary -> not_logic
-      | "++" CNAME -> inc
-      | "--" CNAME -> dec
+      | "-" unary -> negate
+      | INC_OP CNAME -> inc
+      | DEC_OP CNAME -> dec
       | atom
 
 ?atom: NUMBER -> number
-     | CNAME "(" [expr ("," expr)*] ")" -> func_call
-     | CNAME "++" -> inc
-     | CNAME "--" -> dec
+     | func_call
+     | CNAME INC_OP -> inc
+     | CNAME DEC_OP -> dec
      | CNAME -> var
      | CNAME "[" expr "]" -> arr_index
      | CNAME "." CNAME -> obj_access
@@ -91,6 +92,7 @@ AT: "@"
      | "(" expr ")"
      | AT -> arg_base
      | AT NUMBER -> arg_base_index
+     | AT "-" NUMBER -> arg_base_negative_index
      | NULL -> null_expr
 
 echo_stmt: _ECHO echo_item ("," echo_item)*
@@ -127,15 +129,21 @@ param: [param_item ("," param_item)* ("," "...")?] -> param_def
      | "..." -> rest_only
 
 param_item: CNAME ("=" expr)? -> param_with_default
+typed_register.5: CNAME CNAME "=" (expr | range_expr | array | dict) -> typed_register
+typed_default_register.5: CNAME CNAME -> typed_default_register
+func_call.5: CNAME "(" [expr ("," expr)*] ")" -> func_call
+
 range_expr: atom DOTDOT atom
 
-NULL.2: "null"
-BOOLEAN.2: "true" | "false"
+NULL.10: "null"
+BOOLEAN.10: "true" | "false"
 
 STRING: /"[^"]*"/
-DOTDOT: ".."
+DOTDOT.5: ".."
+INC_OP.10: "++"
+DEC_OP.10: "--"
 
-%import common.NUMBER
+NUMBER.2: /(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)/
 %import common.CNAME
 %import common.ESCAPED_STRING
 %import common.WS
@@ -147,20 +155,20 @@ MULTI_COMMENT: /\/\*[\s\S]*?\*\//
 %ignore MULTI_COMMENT
 %ignore WS
 
-_LET.2: "let"
-_ECHO.2: "echo"
+_LET.10: "let"
+_ECHO.10: "echo"
 
-_IF.2: "if"
-_ELSE.2: "else"
-_FOR.2: "for"
+_IF.10: "if"
+_ELSE.10: "else"
+_FOR.10: "for"
 
-_FUNC.2: "function"
-_RETURN.2: "return"
-_BREAK.2: "break"
+_FUNC.10: "function"
+_RETURN.10: "return"
+_BREAK.10: "break"
 
-_CONTINUE.2: "continue"
-_TYPEDEF.2: "typedef"
-_STRUCT.2: "struct"
+_CONTINUE.10: "continue"
+_TYPEDEF.10: "typedef"
+_STRUCT.10: "struct"
 
-_IMPORT.2: "import"
-_CONST.2: "const"
+_IMPORT.10: "import"
+_CONST.10: "const"
